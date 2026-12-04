@@ -1,0 +1,12 @@
+// Cloudflare settings for the ChimpChamp website.
+// "npx wrangler deploy" (what Cloudflare runs after each push) reads this file.
+{
+  "name": "chimpchamp",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  // the website files: landing page, the app in /app/, icons, pictures, promo video
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Cloudflare Workers AI for Chimp (free daily allowance, no key)
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}
