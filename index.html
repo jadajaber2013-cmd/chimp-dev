@@ -1440,7 +1440,7 @@ async function connectAI() {
   } catch (e) { AI = null; }
   if (S.tab === 'chatbot') paintBadge();
 }
-// The website's AI server answers GET /api/chat with {ready:true} once its Gemini key is set.
+// The website's AI server (Cloudflare Workers AI) answers GET /api/chat with {ready:true} once it is set up.
 async function connectWebAI() {
   if (!/^https?:$/.test(location.protocol)) return;
   try {
@@ -1461,7 +1461,7 @@ async function geminiSample(turns, opts = {}) {
     let res;
     try { res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents, tools }), signal: opts.signal }); }
     catch (e) { if (opts.signal && opts.signal.aborted) throw { code: 'cancelled', text: '' }; throw { code: 'network' }; }
-    if (res.status === 429) throw { code: 'rate_limited' };
+    if (res.status === 429) throw { code: 'sampling_disabled' };   // free daily AI used up: Chimp switches to his built-in replies
     const j = await res.json().catch(() => null);
     const cand = j && j.candidates && j.candidates[0];
     if (!res.ok || !cand) throw { code: cand && cand.finishReason === 'SAFETY' ? 'refused' : 'network' };
