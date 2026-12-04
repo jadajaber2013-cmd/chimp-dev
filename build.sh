@@ -24,7 +24,11 @@ node embed.js publish/chimp-dev.html
 node embed.js publish/client.html
 echo "built: client.html, publish/chimp-dev.html, publish/client.html"
 grep -o "<title>[^<]*</title>\|const APP_MODE = '[a-z]*'" client.html publish/*.html
-# Client repo (../ChimpChamp Client) gets the client page as index.html, plus its pictures and food list.
-C="../ChimpChamp Client"; mkdir -p "$C"
+# Client repo (../Client) gets the client page as index.html, plus its pictures and food list.
+C="../Client"; mkdir -p "$C"
 cp client.html "$C/index.html"; cp foods.json "$C/"; rm -rf "$C/assets"; cp -r assets "$C/"
 echo "copied client to $C"
+# The client repo's page carries its pictures and food list inside it too, so it works even when only index.html is downloaded.
+node embed.js "$C/index.html"
+# app.html is Chimp Dev as one file with everything inside, to open straight from a download.
+cp index.html app.html; node embed.js app.html

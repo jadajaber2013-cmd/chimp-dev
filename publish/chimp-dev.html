@@ -45,7 +45,7 @@ em{font-style:normal;color:var(--red)}
 .side li b{color:var(--text)}
 .side li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--red);margin-top:7px}
 .side .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red);border:1px solid var(--red);border-radius:99px;padding:4px 10px}
-@media (max-width:1000px){.side{display:none}}
+.side{display:none}
 html[data-app="client"] .dev-only,html[data-app="dev"] .client-only{display:none}
 .welcome{text-align:center;padding-top:4px}
 .welcome .chimp{margin:0 auto}
@@ -63,10 +63,12 @@ html[data-app="client"] .dev-only,html[data-app="dev"] .client-only{display:none
 input[type="time"]{color-scheme:dark}
 .btn.danger{background:transparent;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
 .btn.danger.armed{background:var(--red);color:#fff}
+/* The app fills the window like a real app: no phone frame, no side panel. */
+.stage{padding:0;display:flex;justify-content:center;min-height:0;height:100%;gap:0}
+.phone{width:100%;max-width:560px;height:100%;border-radius:0;box-shadow:none}
+.statusbar{display:none}
+@media (min-width:561px){.phone{box-shadow:0 0 0 1px #2a2a2d}}
 @media (max-width:600px){
-  .stage{padding:0;display:block;min-height:0;height:100%}
-  .phone{width:100%;height:100%;border-radius:0;box-shadow:none}
-  .statusbar{display:none}
   .screen{padding-top:14px}
   .tabbar{padding-bottom:12px;height:72px}
 }

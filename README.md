@@ -2,8 +2,9 @@
 
 ChimpChamp is a fitness app for teen student-athletes, made for an MYP Personal Project. Chimp is the AI coach.
 
-- `index.html` is the source for the whole app (Chimp Dev mode).
-- Run `bash build.sh` to make the client version and the publish copies. It also copies the client into `../ChimpChamp Client`, which is its own repo.
+- **To use the app, open `app.html`.** It has all its pictures and the food list inside, so it works on its own.
+- `index.html` is the source for the whole app (Chimp Dev mode). It needs the `assets` folder and `foods.json` next to it.
+- Run `bash build.sh` to make the client version and the publish copies. It also copies the client into `../Client`, which is its own repo.
 - `publish/chimp-dev.html` is the single-file page published as a Claude artifact.
 - `foods.json` is the food database (USDA SR Legacy); food photos are from Wikimedia Commons under free licences.
 
