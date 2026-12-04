@@ -516,15 +516,22 @@ const sched = () => S.schedule || (IS_CLIENT ? EMPTY_SCHEDULE : DEV_SCHEDULE);
 const workName = () => ({ school: 'School', work: 'Work' })[sched().work.kind] || '';
 const isWorkDay = d => sched().work.kind !== 'none' && sched().work.days.map(Number).includes(d.getDay());
 const monFirst = d => (d + 6) % 7;
-// Gym days rotate Push, Pull, Legs in week order (Monday first).
+const TYPE_LABEL = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower', fullA: 'Full Body A', fullB: 'Full Body B' };
+// With a personal plan: 1 to 3 gym days = full body (A and B alternate), 4 = upper/lower, 5 or more = push/pull/legs.
+function splitCycle(nDays, withPlan) {
+  if (!withPlan && (typeof S === 'undefined' || !S || !S.plan)) return SPLIT;
+  const n = nDays != null ? nDays : Object.keys(sched().gym.days).length;
+  return n >= 1 && n <= 3 ? ['fullA', 'fullB'] : n === 4 ? ['upper', 'lower'] : SPLIT;
+}
+// Gym days follow the plan's rotation in week order (Monday first).
 function gymSplit() {
-  const days = Object.keys(sched().gym.days).map(Number).sort((a, b) => monFirst(a) - monFirst(b));
-  const map = {}; days.forEach((d, i) => { map[d] = SPLIT[i % 3]; }); return map;
+  const days = Object.keys(sched().gym.days).map(Number).sort((a, b) => monFirst(a) - monFirst(b)), cyc = splitCycle(days.length);
+  const map = {}; days.forEach((d, i) => { map[d] = cyc[i % cyc.length]; }); return map;
 }
 function eventsFor(d) {
   const s = sched(), dow = d.getDay(), ev = [];
   if (s.other && s.other.days[dow] != null) ev.push({ t: +s.other.days[dow], label: s.other.name, kind: 'other' });
-  if (s.gym.days[dow] != null) { const w = gymSplit()[dow]; ev.push({ t: +s.gym.days[dow], label: 'Gym: ' + { push: 'Push', pull: 'Pull', legs: 'Legs' }[w], kind: 'gym', w }); }
+  if (s.gym.days[dow] != null) { const w = gymSplit()[dow]; ev.push({ t: +s.gym.days[dow], label: 'Gym: ' + TYPE_LABEL[w], kind: 'gym', w }); }
   return ev.sort((a, b) => a.t - b.t);
 }
 const workText = () => { const w = sched().work; return `${fmtTime(w.start)} to ${fmtTime(w.end)}`; };
@@ -596,7 +603,11 @@ const PLAN_QS = [
 ];
 const FOCUS_MUSCLES = { chest: ['chest'], back: ['lats', 'traps'], arms: ['biceps', 'triceps'], shoulders: ['shoulders', 'reardelts'], legs: ['quads', 'hamstrings', 'glutes'], core: ['abs'] };
 const GOAL_REPS = { muscle: 10, strength: 5, sport: 8, lose: 12 };
-const SPLIT_INFO = { push: ['Upper Body Push', ['Chest', 'Triceps']], pull: ['Upper Body Pull', ['Back', 'Biceps']], legs: ['Lower Body', ['Quads', 'Hamstrings']] };
+const SPLIT_INFO = { push: ['Upper Body Push', ['Chest', 'Triceps']], pull: ['Upper Body Pull', ['Back', 'Biceps']], legs: ['Lower Body', ['Quads', 'Hamstrings']],
+  upper: ['Upper Body', ['Chest', 'Back']], lower: ['Lower Body', ['Quads', 'Hamstrings']],
+  fullA: ['Full Body A', ['Quads', 'Chest', 'Back']], fullB: ['Full Body B', ['Hamstrings', 'Back', 'Chest']] };
+const DAY_FROM = { push: ['push'], pull: ['pull'], legs: ['legs'], upper: ['push', 'pull'], lower: ['legs'], fullA: ['legs', 'push', 'pull'], fullB: ['pull', 'legs', 'push'] };
+const ALL_DAYS = ['push', 'pull', 'legs', 'upper', 'lower', 'fullA', 'fullB'];
 // Turns the answers into a Push, Pull and Legs day: big lifts first, one pick per muscle group in turn, a core move to finish.
 function buildPlan(q) {
   q = { ...PLAN_DEFAULT, ...q };
@@ -607,23 +618,35 @@ function buildPlan(q) {
   const score = e => (e.c ? 10 : 0) + (isFocus(e) ? 6 : 0) + (e.eq === q.eq ? 2 : 0) + (q.goal === 'strength' && e.c ? 3 : 0);
   const main = e => Object.entries(e.m).sort((a, b) => b[1] - a[1])[0][0];
   const out = {};
-  for (const day of SPLIT) {
-    const wantCore = day === 'legs' || q.focus === 'core' || (q.goal === 'lose' && day !== 'legs');
-    const slots = Math.max(2, n - (wantCore ? 1 : 0));
-    const pool = EX_LIB.filter(e => e.s === day && e.eq <= q.eq && safe(e)).sort((a, b) => score(b) - score(a));
+  for (const day of ALL_DAYS) {
+    const from = DAY_FROM[day], legsDay = from.includes('legs');
+    const finisher = q.goal === 'sport';   // athletes end every session with a conditioning finisher
+    const wantCore = q.focus === 'core' || (!finisher && (legsDay || (q.goal === 'lose' && !legsDay)));   // athletes' finisher already hits the core
+    const slots = Math.max(2, n - (wantCore ? 1 : 0) - (finisher ? 1 : 0));
+    const inDay = e => from.includes(e.s), sec = e => from.indexOf(e.s);
+    const pool = EX_LIB.filter(e => inDay(e) && e.eq <= q.eq && safe(e)).sort((a, b) => sec(a) - sec(b) || score(b) - score(a));
     // Not enough moves with this equipment: borrow the closest ones from the next level up.
-    const extra = EX_LIB.filter(e => e.s === day && e.eq > q.eq && safe(e)).sort((a, b) => a.eq - b.eq || score(b) - score(a));
-    // Round-robin over main muscles so a day isn't four chest presses.
+    const extra = EX_LIB.filter(e => inDay(e) && e.eq > q.eq && safe(e)).sort((a, b) => a.eq - b.eq || score(b) - score(a));
+    // Round-robin over main muscles so a day isn't four chest presses; full body takes one big lift from each part first.
     const groups = [];
     pool.forEach(e => { const g = groups.find(x => x.m === main(e)); g ? g.list.push(e) : groups.push({ m: main(e), list: [e] }); });
+    // Interleave the parts of the body: best group of each part first (legs, push, pull), then the second best of each, and so on.
+    groups.sort((a, b) => sec(a.list[0]) - sec(b.list[0]) || score(b.list[0]) - score(a.list[0]));
+    const rank = new Map(); from.forEach(part => groups.filter(g => g.list[0].s === part).forEach((g, i) => rank.set(g, i)));
+    groups.sort((a, b) => rank.get(a) - rank.get(b) || sec(a.list[0]) - sec(b.list[0]));
+    if (day === 'fullB' || day === 'lower') groups.forEach(g => { if (g.list.length > 1) g.list.push(g.list.shift()); });   // a different variation from A / from legs day
     const picks = [];
     while (picks.length < slots && groups.some(g => g.list.length)) groups.forEach(g => { if (picks.length < slots && g.list.length) picks.push(g.list.shift()); });
     while (picks.length < slots && extra.length) picks.push(extra.shift());
     picks.sort((a, b) => (b.c || 0) - (a.c || 0));
     if (wantCore) {
       const core = EX_LIB.filter(e => e.s === 'core' && safe(e) && (q.goal === 'lose' ? true : e.n !== 'Burpees'));
-      const pickCore = q.goal === 'lose' && day !== 'legs' ? core.find(e => e.n === 'Burpees' || e.n === 'Mountain Climbers') : core[(SPLIT.indexOf(day)) % core.length];
+      const pickCore = q.goal === 'lose' && !legsDay ? core.find(e => e.n === 'Burpees' || e.n === 'Mountain Climbers') : core[ALL_DAYS.indexOf(day) % core.length];
       if (pickCore) picks.push(pickCore);
+    }
+    if (finisher) {
+      const fin = EX_LIB.filter(e => (e.n === 'Burpees' || e.n === 'Mountain Climbers') && safe(e) && !picks.includes(e));
+      if (fin.length) picks.push(fin[ALL_DAYS.indexOf(day) % fin.length]);
     }
     out[day] = { name: SPLIT_INFO[day][0], muscles: SPLIT_INFO[day][1], ex: picks.map(e => {
       const sets = Math.min(5, baseSets + (isFocus(e) ? 1 : 0)), r = e.unit === 'sec' ? 30 + 15 * ({ beg: 0, int: 1, adv: 2 }[q.level] || 0) : e.s === 'core' ? 15 : e.bw ? Math.max(10, reps) : reps;
@@ -700,11 +723,12 @@ const mealFrom = id => ({ id: 'm' + (uid++), ...FOODS[id] });
 const tile = f => f.sp ? spriteTile(f.sp) : f.img
   ? `<div class="tile photo"><img src="${asset(f.img + '.png')}" alt=""></div>`
   : `<div class="tile" style="background:${f.bg || '#e6e6ea'}">${f.e || '🍽️'}</div>`;
-const defaultType = d => (eventsFor(d).find(e => e.w) || {}).w || 'push';
+const defaultType = d => (eventsFor(d).find(e => e.w) || {}).w || splitCycle()[0];
 // The daily targets from the Figma design. Used until the person switches to calculated targets.
 const FIGMA_TARGETS = { kcal: 2400, protein: 160, carbs: 160, sugar: 70, fiber: 30 };
 
 function newWorkout(type, demo) {
+  if (!WORKOUTS[type] && !planOn()) type = 'push';
   let tpl = WORKOUTS[type], own = null;
   if (planOn()) {
     own = JSON.parse(JSON.stringify(planFor(type)));
@@ -916,7 +940,7 @@ function planSheet(onboarding) {
   const read = () => { const q = {}; document.querySelectorAll('#planForm .opts').forEach(g => { const b = g.querySelector('.on'); const v = b ? b.dataset.v : PLAN_DEFAULT[g.dataset.q]; q[g.dataset.q] = /^\d+$/.test(v) ? +v : v; }); return q; };
   const preview = () => {
     const p = buildPlan(read());
-    $('#planPreview').innerHTML = `<div class="label">Your plan</div>` + SPLIT.map(k => `<div class="planday"><b>${{ push: 'Push', pull: 'Pull', legs: 'Legs' }[k]}</b><span>${p[k].ex.map(e => `${e.n} ${e.prev.length}×${e.target}`).join(' · ')}</span></div>`).join('');
+    $('#planPreview').innerHTML = `<div class="label">Your plan</div>` + splitCycle(Object.keys(sched().gym.days).length, true).map(k => `<div class="planday"><b>${TYPE_LABEL[k]}</b><span>${p[k].ex.map(e => `${e.n} ${e.prev.length}×${e.target}`).join(' · ')}</span></div>`).join('');
   };
   document.querySelectorAll('#planForm .opts').forEach(g => g.addEventListener('click', e => {
     const b = e.target.closest('.daychip'); if (!b) return;
@@ -989,13 +1013,13 @@ function demoWeights() {
 function restDayView() {
   const nx = nextGymDay();
   return `<h1 class="title mt8">Today's Workout</h1>
-  <div class="card mt12 restcard">${chimp(84)}<div><b>Rest day 😴</b><p>There's no gym on your schedule today, so let your muscles recover.${nx ? ` Next up: <b>${{ push: 'Push', pull: 'Pull', legs: 'Legs' }[nx.e.w]}</b> on <b>${nx.d.toLocaleDateString('en-US', { weekday: 'long' })}</b> at ${fmtTime(nx.e.t)}.` : ' Add your gym days to get a plan.'}</p>
+  <div class="card mt12 restcard">${chimp(84)}<div><b>Rest day 😴</b><p>There's no gym on your schedule today, so let your muscles recover.${nx ? ` Next up: <b>${TYPE_LABEL[nx.e.w]}</b> on <b>${nx.d.toLocaleDateString('en-US', { weekday: 'long' })}</b> at ${fmtTime(nx.e.t)}.` : ' Add your gym days to get a plan.'}</p>
     <button class="chip press mt8" data-act="editsched">📅 Edit my schedule</button></div></div>
   ${bodyMapCard()}`;
 }
 
 /* ---------- schedule editor (max 3: school/work, gym, one other activity) ---------- */
-const cap1 = k => k[0].toUpperCase() + k.slice(1);
+const cap1 = k => TYPE_LABEL[k] || (k[0].toUpperCase() + k.slice(1));
 const toTime = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 const fromTime = (v, d) => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ''); return m ? +m[1] + +m[2] / 60 : d; };
 function dayChips(id, on) {
@@ -1019,7 +1043,7 @@ function scheduleSheet(onboarding) {
         <div class="field"><label for="workEnd">Ends</label><input id="workEnd" type="time" value="${toTime(s.work.end)}"></div></div></div>
     </div>
     <div class="schedsec"><div class="label">2 · Gym</div>
-      <p class="note" style="margin-top:4px">Pick the days you go. Chimp rotates Push, Pull and Legs.</p>
+      <p class="note" style="margin-top:4px">Pick the days you go. Your plan fits your week: full body for 1 to 3 days, upper/lower for 4, push/pull/legs for 5 or more.</p>
       ${dayChips('gymDays', gymDays)}
       <div class="field"><label for="gymTime">Usual time</label><input id="gymTime" type="time" value="${toTime(gymTime)}"></div>
     </div>
@@ -1242,8 +1266,8 @@ function renderWorkout() {
   let w = cur;
   if (VIEW_TYPE) { const f = finishedWorkout(VIEW_TYPE); if (f) w = f; else VIEW_TYPE = null; }
   const tpl = tplOf(w), st = setStats(w), locked = !!w.ended, live = w === cur;
-  const left = Object.keys(WORKOUTS).filter(k => !doneTypes.has(k));
-  const cap = k => k[0].toUpperCase() + k.slice(1);
+  const types = splitCycle(), left = types.filter(k => !doneTypes.has(k));
+  const cap = k => TYPE_LABEL[k] || k;
   const action = locked ? `<button class="card sc endbtn" disabled>DONE ✓</button>`
     : w.startedAt ? `<button class="card sc endbtn press" data-act="end">END<br>WORKOUT?</button>`
     : `<button class="card sc startbtn press" data-act="startnow">START<br>WORKOUT</button>`;
@@ -1254,7 +1278,7 @@ function renderWorkout() {
     <div>
       <h1 class="title">Today's Workout</h1>
       <div class="sub" style="font-size:13px;font-weight:900">${tpl.name}</div>
-      <div class="types">${Object.keys(WORKOUTS).map(k => `<button class="chip press ${k === w.type ? 'on' : ''} ${doneTypes.has(k) ? 'donechip' : ''} ${allowed(k) ? '' : 'lockchip'}" data-act="wtype" data-w="${k}">${doneTypes.has(k) ? '✓ ' : allowed(k) ? '' : '🔒 '}${cap(k)}</button>`).join('')}</div>
+      <div class="types">${types.map(k => `<button class="chip press ${k === w.type ? 'on' : ''} ${doneTypes.has(k) ? 'donechip' : ''} ${allowed(k) ? '' : 'lockchip'}" data-act="wtype" data-w="${k}">${doneTypes.has(k) ? '✓ ' : allowed(k) ? '' : '🔒 '}${cap(k)}</button>`).join('')}</div>
       <div class="card mt8" style="padding:8px 10px">
         <div class="label">Muscles Trained:</div>
         <div class="muscles">${tpl.muscles.map(mu => `<div>${MUSCLE_ICON[mu]}${mu.toUpperCase()}</div>`).join('')}</div>
@@ -1410,12 +1434,57 @@ function renderNutrition() {
 // Anywhere else (e.g. opening index.html from disk) Chimp falls back to the built-in scripted replies below.
 let AI = null, AI_TOOLS = false, aiBusy = null;
 async function connectAI() {
-  if (!window.claude || typeof window.claude.use !== 'function') return;
+  if (!window.claude || typeof window.claude.use !== 'function') { await connectWebAI(); return; }
   try {
     AI = await window.claude.use('sample');
     if (AI) { const lim = await AI.limits().catch(() => null); AI_TOOLS = !!(lim && lim.tools); }
   } catch (e) { AI = null; }
   if (S.tab === 'chatbot') paintBadge();
+}
+// The website's AI server answers GET /api/chat with {ready:true} once its Gemini key is set.
+async function connectWebAI() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  try {
+    const res = await fetch('/api/chat', { cache: 'no-store' });
+    const j = res.ok ? await res.json() : null;
+    if (j && j.ready) { AI = geminiSample; AI_TOOLS = true; if (S.tab === 'chatbot') paintBadge(); }
+  } catch (e) {}
+}
+// Same shape as Claude's sample(): (turns, {tools, onText, signal}) -> {text, truncated}. Runs Gemini's tool calls here in the page.
+async function geminiSample(turns, opts = {}) {
+  const contents = [];
+  for (const t of turns) {
+    const role = t.role === 'assistant' ? 'model' : 'user', last = contents[contents.length - 1];
+    if (last && last.role === role) last.parts.push({ text: t.content }); else contents.push({ role, parts: [{ text: t.content }] });
+  }
+  const tools = opts.tools && opts.tools.length ? [{ functionDeclarations: opts.tools.map(t => ({ name: t.name, description: t.description, parameters: t.inputSchema })) }] : undefined;
+  for (let round = 0; round < 6; round++) {
+    let res;
+    try { res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents, tools }), signal: opts.signal }); }
+    catch (e) { if (opts.signal && opts.signal.aborted) throw { code: 'cancelled', text: '' }; throw { code: 'network' }; }
+    if (res.status === 429) throw { code: 'rate_limited' };
+    const j = await res.json().catch(() => null);
+    const cand = j && j.candidates && j.candidates[0];
+    if (!res.ok || !cand) throw { code: cand && cand.finishReason === 'SAFETY' ? 'refused' : 'network' };
+    const parts = (cand.content && cand.content.parts) || [];
+    const calls = parts.filter(p => p.functionCall);
+    if (calls.length && opts.tools) {
+      contents.push({ role: 'model', parts });
+      const out = [];
+      for (const c of calls) {
+        const tool = opts.tools.find(t => t.name === c.functionCall.name);
+        let result;
+        try { result = tool ? await tool.execute(c.functionCall.args || {}) : { error: 'unknown tool' }; } catch (e) { result = { error: String(e && e.message || e) }; }
+        out.push({ functionResponse: { name: c.functionCall.name, response: { result } } });
+      }
+      contents.push({ role: 'user', parts: out });
+      continue;
+    }
+    const text = parts.map(p => p.text || '').join('').trim();
+    if (opts.onText) opts.onText({ text });
+    return { text, truncated: cand.finishReason === 'MAX_TOKENS' };
+  }
+  throw { code: 'network' };
 }
 function paintBadge() {
   const b = $('#aiBadge'); if (!b) return;
@@ -1437,11 +1506,42 @@ let DICT = null, dictOn = false, dictText = '';
     if (was && !dictOn && dictText.trim()) { const q = dictText; dictText = ''; if (i) i.value = ''; ask(q); }
   });
 })();
+const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let rec = null;
+function micState(on) {
+  const b = $('#micBtn'), i = $('#chatIn');
+  if (b) b.classList.toggle('rec', on);
+  if (i) i.placeholder = on ? 'Listening... tap the mic to send' : 'Ask Chimp...';
+}
 function micTap() {
-  if (!DICT) return;
+  if (!DICT) { webMic(); return; }
   if (dictOn) { DICT.stop().catch(() => {}); return; }
   dictText = '';
   DICT.start().catch(e => { if (e && e.code === 'not_granted') { const b = $('#micBtn'); if (b) b.hidden = true; toast('Microphone is off. You can still type 🙂'); } });
+}
+// Outside Claude: Chrome, Edge, Safari and Android use their built-in speech recognition (needs internet).
+function webMic() {
+  if (!SPEECH) return;
+  if (rec) { rec.stop(); return; }
+  rec = new SPEECH(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+  dictText = '';
+  rec.onresult = e => {
+    let fin = '', live = '';
+    for (const res of e.results) (res.isFinal ? (fin += res[0].transcript) : (live += res[0].transcript));
+    dictText = (fin + ' ' + live).replace(/s+/g, ' ').trim();
+    const i = $('#chatIn'); if (i) i.value = dictText;
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { const b = $('#micBtn'); if (b) b.hidden = true; toast('Microphone is off. You can still type 🙂'); }
+    else if (e.error === 'network') toast('Voice needs an internet connection 📶');
+  };
+  rec.onend = () => {
+    rec = null; micState(false);
+    const q = dictText.trim(); dictText = '';
+    const i = $('#chatIn'); if (i) i.value = '';
+    if (q) ask(q);
+  };
+  try { rec.start(); micState(true); } catch (e) { rec = null; }
 }
 function renderChat() {
   $('#s-chatbot').innerHTML = `
@@ -1450,7 +1550,7 @@ function renderChat() {
       <div class="aibadge" id="aiBadge"><i></i><span>Offline replies</span></div></div>
     <div class="msgs" id="msgs">${S.chat.map(msgHTML).join('')}</div>
     <div class="chips">${['What should I eat?', "What's my plan today?", 'Protein left?', 'How is my workout going?', "I'm sore", 'Motivate me'].map(q => `<button class="chip press" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <form class="composer" id="composer"><input id="chatIn" placeholder="Ask Chimp..." autocomplete="off" maxlength="500"><button type="button" class="mic" id="micBtn" data-act="mic" aria-label="Voice message" ${DICT ? '' : 'hidden'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sendBtn" aria-label="Send">${I.send}</button></form>`;
+    <form class="composer" id="composer"><input id="chatIn" placeholder="Ask Chimp..." autocomplete="off" maxlength="500"><button type="button" class="mic" id="micBtn" data-act="mic" aria-label="Voice message" ${DICT || SPEECH ? '' : 'hidden'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sendBtn" aria-label="Send">${I.send}</button></form>`;
   paintBadge();
   scrollChat();
 }

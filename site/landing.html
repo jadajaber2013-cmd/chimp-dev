@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151516">
+<title>ChimpChamp</title>
+<meta name="description" content="ChimpChamp keeps a student-athlete's workouts, meals and schedule in one app, with Chimp, an AI coach.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#151516;--card:#232325;--line:#333336;--text:#f4f4f5;--muted:#a3a3a9;--red:#E63946;--green:#4cd27a}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:Rubik,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:10;background:rgba(21,21,22,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px;letter-spacing:-.01em;text-decoration:none}
+.logo img{width:34px;height:34px;border-radius:9px}
+.logo b{color:var(--red);font-weight:900}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;background:var(--red);color:#fff;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;transition:transform .15s,filter .15s}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:scale(.97)}
+.btn.sm{padding:9px 16px;font-size:14px}
+
+/* hero video */
+.hero{padding:28px 0 8px}
+.video{position:relative;border-radius:22px;overflow:hidden;background:#000;aspect-ratio:16/9;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px var(--line)}
+.video video{width:100%;height:100%;display:block;object-fit:cover}
+.sound{position:absolute;right:14px;bottom:14px;border:0;border-radius:999px;padding:9px 14px;background:rgba(0,0,0,.6);color:#fff;font:inherit;font-weight:700;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)}
+.intro{text-align:center;padding:34px 0 10px}
+.intro h1{font-size:clamp(34px,6vw,60px);font-weight:900;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
+.intro h1 span{color:var(--red)}
+.intro p{color:var(--muted);font-size:clamp(16px,2.2vw,19px);max-width:620px;margin:14px auto 0;text-wrap:balance}
+.scroll{display:inline-block;margin-top:22px;color:var(--muted);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+
+/* features */
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center;padding:56px 0;border-top:1px solid var(--line)}
+.feature:nth-of-type(even) .shot{order:2}
+.shot{display:flex;justify-content:center}
+.shot img{width:min(280px,72vw);border-radius:30px;box-shadow:0 0 0 8px #0d0d0e,0 0 0 9px #3a3a3c,0 30px 60px rgba(0,0,0,.5);display:block}
+.feature .k{color:var(--red);font-weight:800;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.feature h2{font-size:clamp(26px,3.6vw,38px);font-weight:900;line-height:1.1;margin:8px 0 14px;text-wrap:balance}
+.feature p{color:var(--muted);font-size:17px;max-width:46ch}
+.feature ul{list-style:none;margin-top:16px;display:grid;gap:9px}
+.feature li{display:flex;gap:10px;color:#dcdce0}
+.feature li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--red);margin-top:8px}
+
+/* download */
+.get{text-align:center;padding:70px 0 80px;border-top:1px solid var(--line)}
+.get img.chimp{width:150px;height:auto}
+.get h2{font-size:clamp(30px,5vw,48px);font-weight:900;margin-top:10px;line-height:1.1}
+.get h2 span{color:var(--red)}
+.get p{color:var(--muted);margin:12px auto 0;max-width:520px}
+.btn.big{padding:18px 34px;font-size:20px;margin-top:28px;box-shadow:0 14px 34px rgba(230,57,70,.35)}
+.steps{display:none;margin:26px auto 0;max-width:440px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.steps.show{display:block}
+.steps b{color:var(--text)}
+.steps ol{margin:10px 0 0 20px;color:#dcdce0;display:grid;gap:6px}
+.alt{margin-top:22px;font-size:14px;color:var(--muted);display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
+.alt a{color:var(--muted)}
+.alt a:hover{color:var(--text)}
+
+footer{border-top:1px solid var(--line);padding:28px 0 calc(28px + env(safe-area-inset-bottom));color:#7d7d84;font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between}
+
+@media (max-width:760px){
+  .feature{grid-template-columns:1fr;gap:28px;padding:44px 0;text-align:center}
+  .feature:nth-of-type(even) .shot{order:0}
+  .feature p{margin:0 auto}
+  .feature ul{justify-items:center}
+  .video{border-radius:14px}
+  .hero{padding-top:16px}
+}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+  <a class="logo" href="#"><img src="/icons/icon-192.png" alt=""><span>Chimp<b>Champ</b></span></a>
+  <a class="btn sm" href="#get">Get the app</a>
+</div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="video">
+      <video id="promo" src="/promo.mp4" poster="/img/poster.jpg" autoplay muted loop playsinline preload="metadata"></video>
+      <button class="sound" id="sound" type="button">🔇 Tap for sound</button>
+    </div>
+    <div class="intro">
+      <h1>Chimp<span>Champ</span></h1>
+      <p>The fitness app for student-athletes. Your workouts, meals and schedule in one place, with Chimp, your AI coach, ready 24/7.</p>
+      <a class="scroll" href="#features">See what it does ↓</a>
+    </div>
+  </section>
+
+  <div id="features">
+    <section class="feature">
+      <div class="shot"><img src="/img/home.jpg" alt="ChimpChamp home screen" loading="lazy"></div>
+      <div>
+        <div class="k">Home</div>
+        <h2>Your whole day on one screen.</h2>
+        <p>School, practice and gym on one timeline, with your calories, protein and carbs filling up as you eat.</p>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/plan.jpg" alt="Workout plan questions" loading="lazy"></div>
+      <div>
+        <div class="k">Your plan</div>
+        <h2>Answer 6 questions. Get your own plan.</h2>
+        <p>Chimp builds the plan around you, not a template.</p>
+        <ul>
+          <li>2 or 3 gym days: full body. 4 days: upper/lower. 5+: push, pull, legs.</li>
+          <li>Picks exercises for your goal, level and equipment.</li>
+          <li>Skips moves that load a sore knee, back or shoulder.</li>
+          <li>Athletes get a conditioning finisher every session.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/workout.jpg" alt="Logging a workout" loading="lazy"></div>
+      <div>
+        <div class="k">Workouts</div>
+        <h2>Log every set. Every rep.</h2>
+        <p>A timer for your session, last time's numbers next to every set, and warm-up, drop and failure sets with one tap.</p>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/musclemap.jpg" alt="Muscle map" loading="lazy"></div>
+      <div>
+        <div class="k">Muscle map</div>
+        <h2>See what you've trained.</h2>
+        <p>A body map lights up the muscles you've worked over the last 7 days, 30 days or 3 months, so nothing gets skipped.</p>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/home2.jpg" alt="Weight history graph" loading="lazy"></div>
+      <div>
+        <div class="k">Weigh-ins</div>
+        <h2>Weigh in every Sunday.</h2>
+        <p>One number a week builds a graph of how your weight is changing, and your daily targets update with it.</p>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/nutrition.jpg" alt="Nutrition tracking" loading="lazy"></div>
+      <div>
+        <div class="k">Nutrition</div>
+        <h2>1,000+ real foods, tracked in seconds.</h2>
+        <p>Search a food, pick the amount, and every ring updates. The nutrition numbers come from the USDA food database.</p>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="shot"><img src="/img/chat.jpg" alt="Chatting with Chimp" loading="lazy"></div>
+      <div>
+        <div class="k">Chimp</div>
+        <h2>Meet Chimp. Your 24/7 coach.</h2>
+        <p>Ask about food, training, soreness or your week. Chimp knows your numbers for the day and can log meals for you. Type, or tap the mic and just talk.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="get" id="get">
+    <img class="chimp" src="/icons/icon-512.png" alt="" width="150" height="150" style="border-radius:34px">
+    <h2>Download Chimp<span>Champ</span></h2>
+    <p>Free. Installs on your phone or computer like a normal app, with its own icon. No app store needed.</p>
+    <button class="btn big" id="install" type="button">⬇ Download ChimpChamp</button>
+    <div class="steps" id="ios">
+      <b>On iPhone or iPad (Safari):</b>
+      <ol><li>Tap the <b>Share</b> button at the bottom of Safari.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open ChimpChamp from your home screen.</li></ol>
+    </div>
+    <div class="steps" id="other">
+      <b>Install from your browser's menu:</b>
+      <ol><li>Open the browser menu (<b>⋮</b> on Android Chrome, or the install icon in the address bar on a computer).</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>
+    </div>
+    <div class="alt"><a href="/app/">Open in the browser instead</a><a href="/ChimpChamp.html" download>Download as a single file</a></div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>ChimpChamp · an MYP Personal Project</span>
+  <span>Exercise pictures: gofitnessplan.com · Food data: USDA · Food photos: Wikimedia Commons</span>
+</div></footer>
+
+<script>
+// Sound toggle for the promo video
+const v = document.getElementById('promo'), sb = document.getElementById('sound');
+sb.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; v.play(); } sb.textContent = v.muted ? '🔇 Tap for sound' : '🔊 Sound on'; });
+
+// Install: Chrome/Edge/Android offer a real install prompt; iPhone needs Share > Add to Home Screen.
+let prompt = null;
+const btn = document.getElementById('install');
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
+window.addEventListener('appinstalled', () => { btn.textContent = '✓ Installed. Open ChimpChamp'; prompt = null; });
+btn.addEventListener('click', async () => {
+  if (installed()) { location.href = '/app/'; return; }
+  if (prompt) {
+    prompt.prompt();
+    const { outcome } = await prompt.userChoice; prompt = null;
+    if (outcome === 'accepted') btn.textContent = '✓ Installed. Open ChimpChamp';
+    return;
+  }
+  document.getElementById(isIOS ? 'ios' : 'other').classList.add('show');
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>
