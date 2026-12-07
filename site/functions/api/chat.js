@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
     .map(d => ({ name: d.name, description: d.description, parameters: d.parameters }));
   let out;
   try {
-    out = await env.AI.run(env.AI_MODEL || MODEL, { messages: toMessages(body.contents), ...(tools.length ? { tools } : {}), max_tokens: 700, temperature: 0.7 });
+    out = await env.AI.run(env.AI_MODEL || MODEL, { messages: toMessages(body.contents, body.systemInstruction), ...(tools.length ? { tools } : {}), max_tokens: 700, temperature: 0.8 });
   } catch (e) {
     const busy = /limit|capacity|429|neurons/i.test(String(e && e.message));
     return Response.json({ error: busy ? 'daily AI limit reached' : 'AI error' }, { status: busy ? 429 : 502 });
@@ -34,8 +34,9 @@ export async function onRequestPost({ request, env }) {
 }
 
 // Gemini contents -> Workers AI messages
-function toMessages(contents) {
-  const messages = [];
+function toMessages(contents, system) {
+  const sys = system && Array.isArray(system.parts) ? system.parts.map(p => p.text || '').join('\n').trim() : '';
+  const messages = sys ? [{ role: 'system', content: sys }] : [];
   for (const c of contents) {
     for (const p of c.parts || []) {
       if (p.text) messages.push({ role: c.role === 'model' ? 'assistant' : 'user', content: p.text });

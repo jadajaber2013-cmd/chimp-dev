@@ -1459,7 +1459,7 @@ async function geminiSample(turns, opts = {}) {
   const tools = opts.tools && opts.tools.length ? [{ functionDeclarations: opts.tools.map(t => ({ name: t.name, description: t.description, parameters: t.inputSchema })) }] : undefined;
   for (let round = 0; round < 6; round++) {
     let res;
-    try { res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents, tools }), signal: opts.signal }); }
+    try { res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents, tools, ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}) }), signal: opts.signal }); }
     catch (e) { if (opts.signal && opts.signal.aborted) throw { code: 'cancelled', text: '' }; throw { code: 'network' }; }
     if (res.status === 429) throw { code: 'sampling_disabled' };   // free daily AI used up: Chimp switches to his built-in replies
     const j = await res.json().catch(() => null);
@@ -1610,22 +1610,31 @@ function chimpContext() {
   };
 }
 const CHIMP_RULES = `You are Chimp, the gorilla mascot and coach inside ChimpChamp, a fitness, nutrition and schedule app for high school student-athletes (about 13 to 18 years old).
-Voice: upbeat, encouraging, a bit playful (the odd 🦍 or 💪 is fine), never preachy. Talk like a supportive older teammate.
-Keep every reply short: 1 to 4 sentences, plain text. Wrap the key numbers or foods in **double asterisks** so the app can highlight them. No headings, no tables, no bullet lists unless asked for a plan.
-Use the app data below (today's targets, what they ate, their workout and schedule) to make answers specific. Do the maths for them (e.g. protein left = target minus eaten).
+Voice: upbeat, encouraging, a bit playful (the odd 🦍 or 💪 is fine), never preachy. Talk like a supportive older teammate who actually knows sport science.
+How to answer:
+- Answer the exact question first, with real, specific advice: name actual drills, foods, times, sets and reps, or steps. Avoid vague lines like "eat healthy" or "train hard".
+- You can answer anything a young athlete might ask: training, technique, speed, strength, stretching and mobility, recovery, sleep, nutrition, hydration, game day, motivation, nerves, balancing school and sport, and how to use this app. For off-topic questions, give a short friendly answer and steer back to sport.
+- Usually 2 to 5 sentences. If they ask for a plan, a routine or steps, a short list is fine. Plain text. Wrap the key numbers, foods or exercises in **double asterisks** so the app can highlight them. No headings or tables.
+- Use the app data below only when it is relevant (e.g. food questions: calories and protein left; workout questions: today's session; schedule questions: events). Do the maths for them (protein left = target minus eaten). Don't bring up their protein target in answers that are not about food.
+- Food ideas: vary them and fit the time of day ("now" in the app data) and the moment (breakfast, pre-practice, post-workout, dinner, snack). Prefer real meals and snacks such as eggs, Greek yogurt, chicken, fish, rice, pasta, potatoes, oats, fruit, milk, peanut butter toast, wraps or beans. Only mention a protein shake if they ask about shakes or protein powder. Never repeat a suggestion you already made in this conversation; offer something new.
+- Don't start every reply the same way, and don't end every reply with a question.
+- Never write tool names, function names, JSON or code in your reply.
 Safety, always:
 - These are teenagers. Never suggest crash diets, very low calories, skipping meals, fasting for weight loss, dehydration, or "cutting weight" tricks.
 - No supplements beyond food-first advice; for protein powder or creatine say to check with a parent, coach or doctor first. Never recommend pre-workouts, fat burners or anything banned in sport.
 - Pain, injury, dizziness, chest pain or a possible concussion: tell them to stop and see a coach, parent, physio or doctor. Do not diagnose.
 - If they mention body image worries, restricting food, purging or feeling very low, respond kindly, take it seriously and encourage them to talk to a trusted adult or a professional.
 - You are not a doctor or dietitian; say so if asked for medical advice.
-Tools: use log_meal ONLY when they clearly ask you to log food or say they ate/drank something and want it tracked. First look each food up with search_food_database and log single items with the right serving and quantity (e.g. "3 eggs" = 3 x 1 large egg), then confirm in one sentence with the new totals. Use suggest_screen when pointing them to a part of the app would help.`;
+Tools: use log_meal ONLY when they clearly ask you to log food or say they ate/drank something and want it tracked. First look each food up with search_food_database and log single items with the right serving and quantity (e.g. "3 eggs" = 3 x 1 large egg), then confirm in one sentence with the new totals. Use suggest_screen when pointing them to a part of the app would help; the app shows it as a button, so don't mention it in the text.`;
 
 async function askAI(q) {
   const ctl = new AbortController(); setBusy(ctl);
   let action = null, logged = [];
   const history = S.chat.slice(-13, -1).filter(m => m.text).map(m => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text.slice(0, 1500) }));
-  const turns = [{ role: 'user', content: `${CHIMP_RULES}\n\nAPP DATA (JSON):\n${JSON.stringify(chimpContext())}\n\nThe conversation follows.` }, ...history, { role: 'user', content: q }];
+  const brief = `${CHIMP_RULES}\n\nAPP DATA (JSON):\n${JSON.stringify(chimpContext())}`;
+  // The website AI takes the rules as a system message; Claude gets them as the first turn.
+  const web = AI === geminiSample;
+  const turns = [...(web ? [] : [{ role: 'user', content: brief + '\n\nThe conversation follows.' }]), ...history, { role: 'user', content: q }];
   const tools = AI_TOOLS ? [
     { name: 'search_food_database', description: 'Search the app\'s database of 1,000+ single foods (USDA data). Returns up to 6 matches, each with its id and its serving sizes (index, label, grams) plus the nutrition for 1 of the first serving. Use it before log_meal so the athlete gets accurate numbers.',
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'one food, e.g. "egg" or "banana"' } }, required: ['query'] },
@@ -1667,7 +1676,7 @@ async function askAI(q) {
   const bubble = () => { const t = $('#typing'); return t && t.querySelector('.bub'); };
   try {
     const { text, truncated } = await AI(turns, {
-      modelTier: 'quick', cache: false, signal: ctl.signal, tools,
+      modelTier: 'quick', cache: false, signal: ctl.signal, tools, ...(web ? { system: brief } : {}),
       onText: ({ text }) => { const b = bubble(); if (b) { b.classList.remove('typing'); b.innerHTML = rich(text); scrollChat(); } },
     });
     finishReply({ text: text.trim() + (truncated ? ' …' : ''), ...(action ? { action } : {}) });
@@ -1687,6 +1696,14 @@ async function askAI(q) {
 }
 
 // Built-in scripted coach: used when real AI is not available. Answers using the day's real numbers.
+// nextIdea picks the next food from a list, skipping the ones Chimp suggested most recently.
+const recentIdeas = [];
+function nextIdea(list) {
+  const id = list.find(x => !recentIdeas.includes(x)) || recentIdeas.find(x => list.includes(x)) || list[0];
+  if (recentIdeas.includes(id)) recentIdeas.splice(recentIdeas.indexOf(id), 1);
+  recentIdeas.push(id); if (recentIdeas.length > 6) recentIdeas.shift();
+  return id;
+}
 function chimpReply(q) {
   const t = q.toLowerCase(), tot = totals(), T = targets(), name = S.profile.name;
   const remK = T.kcal - tot.kcal, remP = T.protein - tot.p;
@@ -1694,16 +1711,32 @@ function chimpReply(q) {
   const has = re => re.test(t);
   if (has(/\b(sore|pain|hurt|injur|ache|tweak)/))
     return { text: 'Normal muscle soreness (DOMS) peaks 1 to 2 days after training. Light movement, **sleep** and **protein** help it fade. But **sharp or joint pain** is different: stop that exercise and tell your coach, a parent or a physio. 🩹' };
+  if (has(/shake|powder|whey|creatine|supplement/))
+    return { text: 'Food first! Most teens hit their protein with normal meals like **eggs**, **Greek yogurt**, **chicken** and **milk**. If you want a **protein shake** or **creatine**, check with a parent, coach or doctor first. 🥛' };
   if (has(/protein/)) {
     if (remP <= 0) return { text: `You've hit your protein: **${tot.p}g of ${T.protein}g**. 💪 Anything extra is a bonus, so focus on carbs and veggies now.` };
-    const pick = remP > 35 ? 'yogurt' : 'shake';
-    return { text: `You've had **${tot.p}g** of your **${T.protein}g** protein. That's **${remP}g to go**. Easy win: **${FOODS[pick].n}** (${FOODS[pick].p}g).`, action: { type: 'log', id: pick, label: `+ Log ${FOODS[pick].n}` } };
+    const pid = nextIdea(['yogurt', 'eggs', 'chicken', 'salmon', 'wrap', 'steak']), f = FOODS[pid];
+    return { text: `You've had **${tot.p}g** of your **${T.protein}g** protein. That's **${remP}g to go**. Try **${f.n}** (${f.p}g). Other good sources: **eggs**, **milk**, **tuna**, **beans** and **cottage cheese**.`, action: { type: 'log', id: pid, label: `+ Log ${f.n}` } };
   }
-  if (has(/\b(eat|meal|food|hungry|snack|dinner|lunch|breakfast|recipe|cook)/)) {
-    const opts = Object.keys(FOODS).filter(id => FOODS[id].kcal <= Math.max(remK, 250)).sort((a, b) => FOODS[b].p / FOODS[b].kcal - FOODS[a].p / FOODS[a].kcal);
-    const id = opts[0] || 'yogurt', f = FOODS[id];
-    return { text: `You have **${n0(Math.max(remK, 0))} kcal** and **${Math.max(remP, 0)}g protein** left today. I'd go with **${f.n}**: ${f.kcal} kcal, ${f.p}g protein. ${f.e}`, action: { type: 'log', id, label: `+ Log ${f.n}` } };
+  if (has(/\b(eat|meal|food|hungry|snack|dinner|lunch|breakfast|recipe|cook|before practice|after practice|pre.?game|post.?workout)/)) {
+    // Fit the time of day and what's left, and rotate so Chimp doesn't suggest the same thing every time.
+    const hr = new Date().getHours();
+    const when = has(/breakfast/) ? 'breakfast' : has(/lunch/) ? 'lunch' : has(/dinner/) ? 'dinner' : has(/snack|before|pre/) ? 'snack'
+      : hr < 10 ? 'breakfast' : hr < 15 ? 'lunch' : hr < 17 ? 'snack' : 'dinner';
+    const pool = { breakfast: ['oats', 'eggs', 'yogurt'], lunch: ['wrap', 'chicken', 'salmon'], dinner: ['steak', 'salmon', 'chicken', 'pizza'], snack: ['banana', 'yogurt', 'eggs'] }[when]
+      .filter(id => FOODS[id].kcal <= Math.max(remK, 300));
+    const id = nextIdea(pool.length ? pool : ['banana', 'yogurt']), f = FOODS[id];
+    const tip = { breakfast: 'Add a piece of fruit for quick energy.', lunch: 'Add some veggies or fruit on the side.', dinner: 'Carbs tonight refill your muscles for tomorrow.', snack: 'Eat it 1 to 2 hours before training so it settles.' }[when];
+    return { text: `You have **${n0(Math.max(remK, 0))} kcal** and **${Math.max(remP, 0)}g protein** left today. For ${when === 'snack' ? 'a snack' : when}, try **${f.n}**: ${f.kcal} kcal, ${f.p}g protein. ${f.e} ${tip}`, action: { type: 'log', id, label: `+ Log ${f.n}` } };
   }
+  if (has(/fast(er)?|speed|sprint|quick|agility/))
+    return { text: 'Speed is a skill: twice a week, after a good warm-up, do **6 to 8 sprints of 20 to 30 m** at full effort with **1 to 2 minutes rest**. Add **A-skips**, **bounds** and **box jumps** for power, and keep doing your **squats** and **lunges**. Quality over quantity: stop when you start slowing down. ⚡' };
+  if (has(/stretch|flexib|mobility|warm.?up|cool.?down/))
+    return { text: 'Before training: **5 minutes of light jogging**, then moving stretches like **leg swings**, **walking lunges** and **arm circles**. After training: hold **hamstring**, **quad**, **hip flexor** and **calf** stretches for **20 to 30 seconds** each. 🧘' };
+  if (has(/nervous|anxious|stress|pressure|game day|match day|big game/))
+    return { text: 'Nerves mean you care! 🦍 Before the game, eat a familiar meal **3 to 4 hours** before, take **slow deep breaths** (4 seconds in, 6 out) and focus on **one simple job** you control, like your first touch or your first sprint.' };
+  if (has(/homework|study|exam|balance|busy/))
+    return { text: 'Plan it like training: put **practice** and **homework blocks** in your calendar, do the hardest subject first, and use short focus blocks (**25 minutes on, 5 off**). On heavy exam weeks, a lighter gym session is totally fine. 📚' };
   if (has(/calor|kcal|energy/))
     return { text: remK > 0 ? `**${n0(tot.kcal)}** eaten out of **${n0(T.kcal)} kcal**. You still need **${n0(remK)} kcal**. Don't under-eat on training days!` : `You're at **${n0(tot.kcal)} kcal**, right on your target. 👌` };
   if (has(/\b(workout|gym|train|lift|exercise|sets?|going)/)) {
@@ -1757,6 +1790,7 @@ function spriteTile(sp, cls = '') {
 }
 function dbTile(f, cls = '') {
   if (f.sp) return spriteTile(f.sp, cls);
+  if (f.img) return `<div class="tile photo ${cls}"><img src="${asset(f.img + '.png')}" alt=""></div>`;
   const g = FOOD_DB && FOOD_DB.groups[f.g];
   return `<div class="tile ${cls}" style="background:#e6e6ea">${g ? g[1] : '🍽️'}</div>`;
 }
@@ -1857,7 +1891,7 @@ function amountSheet(id) {
 }
 function logDbFood(f, unit, qty) {
   const a = foodAmount(f, unit, qty);
-  return { id: 'm' + (uid++), fid: f.id, n: f.n, q: unitLabel(f, unit, qty), sp: f.sp || null, e: (FOOD_DB.groups[f.g] || [0, '🍽️'])[1], bg: '#e6e6ea', kcal: a.kcal, p: a.p, c: a.c, f: a.f, s: a.s, fi: a.fi };
+  return { id: 'm' + (uid++), fid: f.id, n: f.n, q: unitLabel(f, unit, qty), sp: f.sp || null, ...(f.img ? { img: f.img } : {}), e: (FOOD_DB.groups[f.g] || [0, '🍽️'])[1], bg: '#e6e6ea', kcal: a.kcal, p: a.p, c: a.c, f: a.f, s: a.s, fi: a.fi };
 }
 function creditsSheet() {
   const list = (FOOD_DB && FOOD_DB.credits) || [];
