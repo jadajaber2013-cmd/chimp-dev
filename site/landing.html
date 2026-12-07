@@ -179,7 +179,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-betw
       <b>Install from your browser's menu:</b>
       <ol><li>Open the browser menu (<b>⋮</b> on Android Chrome, or the install icon in the address bar on a computer).</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>
     </div>
-    <div class="alt"><a href="/app/">Open in the browser instead</a><a href="/ChimpChamp.html" download>Download as a single file</a></div>
+    <div class="alt"><a href="/app/?open">Open in the browser instead</a><a href="/ChimpChamp.html" download>Download as a single file</a></div>
   </section>
 </main>
 
@@ -211,6 +211,8 @@ btn.addEventListener('click', async () => {
   document.getElementById(isIOS ? 'ios' : 'other').classList.add('show');
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// Opened from a home screen icon that was added on this page: go straight to the app.
+if (installed()) location.replace('/app/');
 </script>
 </body>
 </html>

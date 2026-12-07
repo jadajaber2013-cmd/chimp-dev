@@ -1,0 +1,9 @@
+<script>
+// The printed QR code points at /app/. Visitors who open it in a browser go to the download page first.
+// The installed app, links from the website (?open) and other copies of this page are not redirected.
+(function () {
+  var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  var fromSite = false; try { fromSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  if (!installed && !fromSite && !/[?&]open\b/.test(location.search) && /(^|\.)chimpchamp\.pages\.dev$/.test(location.hostname) && /^\/app\/?$/.test(location.pathname)) location.replace('/');
+})();
+</script>

@@ -41,6 +41,8 @@ cp site/functions/api/chat.js "$C/functions/api/"
 cp site/worker.js site/wrangler.jsonc "$C/"
 sed -e 's|^<title>ChimpChamp</title>$|<title>ChimpChamp</title>\n<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<script>if ("serviceWorker" in navigator \&\& location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});</script>|' client.html > "$P/app/index.html"
 grep -q 'rel="manifest"' "$P/app/index.html" || { echo "install tags missing from app page"; exit 1; }
+# QR code visitors go to the download page first (see site/app-head.html). Only the /app/ page gets this.
+sed -i '/<link rel="manifest"/r site/app-head.html' "$P/app/index.html"
 node embed.js "$P/app/index.html"
 # backup copy of the food list next to the app, in case a browser skips the one inside the page
 cp foods.json "$P/app/foods.json"
