@@ -42,5 +42,7 @@ cp site/worker.js site/wrangler.jsonc "$C/"
 sed -e 's|^<title>ChimpChamp</title>$|<title>ChimpChamp</title>\n<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<script>if ("serviceWorker" in navigator \&\& location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});</script>|' client.html > "$P/app/index.html"
 grep -q 'rel="manifest"' "$P/app/index.html" || { echo "install tags missing from app page"; exit 1; }
 node embed.js "$P/app/index.html"
+# backup copy of the food list next to the app, in case a browser skips the one inside the page
+cp foods.json "$P/app/foods.json"
 cp "$P/app/index.html" "$P/ChimpChamp.html"
 echo "website built in $C"

@@ -1,6 +1,6 @@
 // Lets ChimpChamp install as an app and open without internet.
 // Online: always the newest version (pages and files), saved for later. Offline: the saved copy.
-const CACHE = 'chimpchamp-v2';
+const CACHE = 'chimpchamp-v3';
 const SHELL = ['/app/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
